@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>X宣伝用 作品紹介カードメーカー｜Anonymous Writer's Lab（AWL）</title>
+  <meta name="description" content="Web小説のタイトル・キャッチコピー・あらすじ・表紙画像から、X（旧Twitter）映えする高画質な作品紹介カード画像をCanvasで即座に生成＆PNG保存できる無料ツール。宣伝ポスト文の自動作成にも対応。">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect width='44' height='44' rx='10' fill='%230f172a'/%3E%3Cpath d='M17 8h10M19 8v8.5L10.5 31a4 4 0 0 0 3.4 6h16.2a4 4 0 0 0 3.4-6L25 16.5V8' fill='none' stroke='%2338bdf8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M22 17l4.2 8.2L22 31l-4.2-5.8L22 17z' fill='%237dd3fc'/%3E%3Ccircle cx='22' cy='24.5' r='1.3' fill='%230f172a'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@400;600;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    /* ツール4固有のレイアウト＆UIパーツ */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: rgba(15, 23, 42, 0.55);
+      transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
+    }
+
+    .back-link:hover {
+      color: var(--accent-cyan);
+      border-color: var(--border-accent);
+      background: var(--accent-cyan-soft);
+    }
+
+    /* 2カラム：左コントロール ／ 右スティッキープレビュー */
+    .card-maker-grid {
+      display: grid;
+      grid-template-columns: minmax(340px, 440px) minmax(0, 1fr);
+      gap: 22px;
+      align-items: start;
+    }
+
+    .preview-sticky-col {
+      position: sticky;
+      top: 84px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* 左パネル内タブ */
+    .editor-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      padding: 12px 14px 0;
+      background: rgba(15, 23, 42, 0.55);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .editor-tab-btn {
+      padding: 10px 12px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      background: transparent;
+      border: 1px solid transparent;
+      border-bottom: none;
+      border-radius: var(--radius-md) var(--radius-md) 0 0;
+      cursor: pointer;
+      transition: color var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast);
+    }
+
+    .editor-tab-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .editor-tab-btn.is-active {
+      color: var(--accent-cyan);
+      background: rgba(30, 41, 59, 0.9);
+      border-color: var(--border-subtle);
+      position: relative;
+      top: 1px;
+    }
+
+    .tab-pane.is-hidden {
+      display: none;
+    }
+
+    /* ステータス＆ジャンル入力補助 */
+    .inline-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .genre-inputs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .genre-inputs .input {
+      padding: 8px 10px;
+      font-size: 0.82rem;
+    }
+
+    .preset-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .preset-chip {
+      padding: 3px 9px;
+      font-size: 0.74rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+    }
+
+    .preset-chip:hover {
+      color: var(--accent-cyan);
+      border-color: var(--border-accent);
+      background: var(--accent-cyan-soft);
+    }
+
+    .preset-chip.is-used {
+      color: #0b1120;
+      background: var(--accent-cyan);
+      border-color: var(--accent-cyan);
+      font-weight: 700;
+    }
+
+    /* ファイルアップロード領域 */
+    .upload-zone {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 14px;
+      background: var(--bg-input);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      transition: border-color var(--transition-fast), background var(--transition-fast);
+    }
+
+    .upload-zone:hover {
+      border-color: var(--accent-cyan);
+    }
+
+    .upload-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .upload-file-input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .upload-preview-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .upload-preview-row.is-hidden {
+      display: none;
+    }
+
+    .upload-thumb {
+      width: 48px;
+      height: 48px;
+      object-fit: cover;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-default);
+      flex-shrink: 0;
+    }
+
+    .upload-filename {
+      flex: 1;
+      min-width: 0;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* スライダー項目 */
+    .slider-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .slider-field:last-child {
+      margin-bottom: 0;
+    }
+
+    .slider-val {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--accent-cyan);
+    }
+
+    /* カラーピッカー行 */
+    .color-picker-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .color-input {
+      width: 44px;
+      height: 36px;
+      padding: 2px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+    }
+
+    .color-hex {
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+      padding: 6px 10px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+    }
+
+    /* テンプレート選択グリッド（6種） */
+    .template-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .template-card {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      text-align: left;
+      background: var(--bg-input);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      transition: border-color var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .template-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    .template-card.is-active {
+      border-color: var(--accent-cyan);
+      background: rgba(56, 189, 248, 0.1);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.4);
+    }
+
+    .template-swatch {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    .template-swatch--dark-fantasy { background: linear-gradient(135deg, #0b1024 0%, #1d2647 60%, #d4af37 100%); }
+    .template-swatch--high-fantasy { background: linear-gradient(135deg, #f3e6cc 0%, #dcc59b 65%, #8b2635 100%); }
+    .template-swatch--youth-romcom { background: linear-gradient(135deg, #ffffff 0%, #bae6fd 58%, #38bdf8 100%); }
+    .template-swatch--cyber-sf { background: linear-gradient(135deg, #050711 0%, #0ea5e9 55%, #ec4899 100%); }
+    .template-swatch--wafu { background: linear-gradient(135deg, #f6f0e4 0%, #d6cbb8 60%, #c0392b 100%); }
+    .template-swatch--mystery-horror { background: linear-gradient(135deg, #141216 0%, #3b0d14 60%, #dc2626 100%); }
+
+    .template-meta {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .template-name {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.25;
+    }
+
+    .template-sub {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Canvasプレビュー調整 */
+    .card-canvas-stage {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background:
+        radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.08), transparent 60%),
+        repeating-conic-gradient(rgba(148, 163, 184, 0.05) 0% 25%, transparent 0% 50%) 50% / 18px 18px,
+        #090f1d;
+      border-bottom: 1px solid var(--border-subtle);
+      min-height: 300px;
+    }
+
+    .card-canvas-stage canvas {
+      max-width: 100%;
+      max-height: 540px;
+      width: auto;
+      height: auto;
+      border-radius: var(--radius-sm);
+      box-shadow: 0 18px 42px rgba(2, 6, 23, 0.7);
+    }
+
+    .canvas-info-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* X投稿テキストジェネレーター */
+    .x-post-textarea {
+      min-height: 145px;
+      font-size: 0.88rem;
+      line-height: 1.7;
+    }
+
+    .x-counter {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--color-success);
+    }
+
+    .x-counter.is-over {
+      color: var(--color-danger);
+    }
+
+    .divider-line {
+      height: 1px;
+      background: var(--border-subtle);
+      margin: 16px 0;
+    }
+
+    .textarea--compact {
+      min-height: 120px;
+    }
+
+    @media (max-width: 980px) {
+      .card-maker-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .preview-sticky-col {
+        position: static;
+        order: -1;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .template-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .inline-row,
+      .genre-inputs {
+        grid-template-columns: 1fr;
+      }
+
+      .card-canvas-stage {
+        padding: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- ========== 共通ヘッダー ========== -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="../index.html" class="brand-logo" aria-label="Anonymous Writer's Lab トップページ">
+        <svg class="brand-logo-svg" viewBox="0 0 328 46" width="328" height="46" role="img" aria-hidden="true">
+          <defs>
+            <linearGradient id="awl-grad-main" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#38bdf8" />
+              <stop offset="100%" stop-color="#818cf8" />
+            </linearGradient>
+            <linearGradient id="awl-grad-liquid" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.32" />
+              <stop offset="100%" stop-color="#6366f1" stop-opacity="0.55" />
+            </linearGradient>
+          </defs>
+          <rect x="1" y="1" width="44" height="44" rx="11" fill="#0c1425" stroke="url(#awl-grad-main)" stroke-opacity="0.45" stroke-width="1.2" />
+          <path d="M13.6 28.5 C17 26.8, 27 30.2, 32.4 28.5 L34.6 32.3 C35.7 34.2, 34.3 36.6, 32.1 36.6 L13.9 36.6 C11.7 36.6, 10.3 34.2, 11.4 32.3 Z" fill="url(#awl-grad-liquid)" />
+          <path d="M18.2 9.5 H27.8 M20 9.5 V16.8 L11.4 32.1 C10.3 34.1, 11.7 36.6, 14 36.6 H32 C34.3 36.6, 35.7 34.1, 34.6 32.1 L26 16.8 V9.5" fill="none" stroke="url(#awl-grad-main)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M23 16.2 L27.6 25.4 L24.6 31.8 H21.4 L18.4 25.4 Z" fill="#e0f2fe" fill-opacity="0.95" />
+          <line x1="23" y1="16.4" x2="23" y2="24.2" stroke="#0f172a" stroke-width="1.3" stroke-linecap="round" />
+          <circle cx="23" cy="25.4" r="1.45" fill="#0f172a" />
+          <circle cx="27.2" cy="14" r="1.2" fill="#38bdf8" />
+          <circle cx="29.6" cy="11.2" r="0.9" fill="#818cf8" />
+
+          <text x="58" y="22" font-family="'Inter', 'Noto Sans JP', sans-serif" font-size="16.5" font-weight="700" letter-spacing="0.02em" fill="#f1f5f9">
+            Anonymous Writer's <tspan fill="#38bdf8">Lab</tspan>
+          </text>
+          <rect x="58" y="28" width="34" height="13" rx="3.5" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-opacity="0.4" stroke-width="0.8" />
+          <text x="75" y="37.5" text-anchor="middle" font-family="'Inter', sans-serif" font-size="8.5" font-weight="700" letter-spacing="0.1em" fill="#7dd3fc">AWL</text>
+          <text x="99" y="37.5" font-family="'Inter', sans-serif" font-size="9.5" font-weight="500" letter-spacing="0.11em" fill="#94a3b8">WEB NOVEL CREATOR TOOLS</text>
+        </svg>
+      </a>
+
+      <nav class="site-nav" aria-label="ツールナビゲーション">
+        <a href="convert.html" class="nav-link">記法変換</a>
+        <a href="check.html" class="nav-link">推敲チェック</a>
+        <a href="preview.html" class="nav-link">縦書きプレビュー</a>
+        <a href="card.html" class="nav-link is-active" aria-current="page">Xカード作成</a>
+        <a href="https://aw-anonymous-writer.github.io/index.html" class="nav-link nav-link--external" target="_blank" rel="noopener noreferrer">
+          物語の帰り道
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+            <polyline points="15 3 21 3 21 9" />
+            <line x1="10" y1="14" x2="21" y2="3" />
+          </svg>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ========== 広告枠（ヘッダー下：728x90） ========== -->
+  <div class="ad-band ad-band--top" aria-label="広告エリア">
+    <div class="container">
+      <div class="aw-ad" data-size="728x90"></div>
+    </div>
+  </div>
+
+  <!-- ========== メインコンテンツ ========== -->
+  <main class="site-main">
+    <div class="container">
+      <!-- パンくず & トップへ戻る -->
+      <div class="toolbar mb-16">
+        <nav class="breadcrumb" style="margin-bottom: 0;" aria-label="パンくずリスト">
+          <a href="../index.html">AWL トップ</a>
+          <span class="breadcrumb-sep" aria-hidden="true">/</span>
+          <span>X宣伝用 作品紹介カードメーカー</span>
+        </nav>
+        <a href="../index.html" class="back-link">← ツール一覧（トップ）へ戻る</a>
+      </div>
+
+      <!-- ツールヘッダー -->
+      <header class="tool-page-header">
+        <div class="tool-page-header-top">
+          <span class="tool-code">LAB-04</span>
+          <span class="badge badge-cyan">SNS宣伝・自主企画向け</span>
+          <span class="badge badge-indigo">PNG高画質出力</span>
+        </div>
+        <h1 class="tool-page-title">X宣伝用 作品紹介カードメーカー</h1>
+        <p class="tool-page-lead">
+          作品情報と世界観テンプレートを選ぶだけで、X（旧Twitter）のタイムラインで目を引く作品紹介カードと宣伝ポスト文をブラウザ上で一括生成できます。
+        </p>
+      </header>
+
+      <!-- メイン2カラムワークスペース -->
+      <section class="card-maker-grid" aria-label="作品紹介カード作成ワークスペース">
+        <!-- ========== 左カラム：入力＆詳細カスタマイズ ========== -->
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">カード内容・デザイン設定</h2>
+            <div class="btn-group">
+              <button type="button" id="btn-sample" class="btn btn-secondary btn-sm">サンプル復元</button>
+              <button type="button" id="btn-clear" class="btn btn-ghost btn-sm">全クリア</button>
+            </div>
+          </div>
+
+          <!-- 左ペインタブ切り替え -->
+          <div class="editor-tabs" role="tablist" aria-label="設定カテゴリの切り替え">
+            <button type="button" class="editor-tab-btn is-active" role="tab" aria-selected="true" data-editor-tab="text">1. 作品テキスト情報</button>
+            <button type="button" class="editor-tab-btn" role="tab" aria-selected="false" data-editor-tab="design">2. 背景画像・微調整</button>
+          </div>
+
+          <div class="panel-body">
+            <!-- タブ1：作品テキスト情報 -->
+            <div id="tab-pane-text" class="tab-pane">
+              <div class="form-group">
+                <label for="input-title" class="form-label">
+                  <span>作品タイトル</span>
+                  <span class="text-muted" style="font-size: 0.74rem;">自動折り返し・サイズ調整対応</span>
+                </label>
+                <input type="text" id="input-title" class="input" placeholder="例：星降る夜の図書館で、君と最後の栞を挟む" maxlength="80">
+              </div>
+
+              <div class="form-group">
+                <label for="input-subtitle" class="form-label">
+                  <span>サブタイトル / キャッチコピー</span>
+                </label>
+                <input type="text" id="input-subtitle" class="input" placeholder="例：記憶を失う少女と、物語を守る司書の七日間の奇跡。" maxlength="80">
+              </div>
+
+              <div class="form-group">
+                <label for="input-author" class="form-label">
+                  <span>著者名（ペンネーム）</span>
+                </label>
+                <input type="text" id="input-author" class="input" placeholder="例：著：匿名の作家さん" maxlength="40">
+              </div>
+
+              <div class="form-group">
+                <label for="input-status" class="form-label">
+                  <span>掲載サイト・ステータスバッジ</span>
+                </label>
+                <div class="inline-row">
+                  <select id="select-status-preset" class="select" aria-label="ステータスプリセット">
+                    <option value="">プリセットから選択…</option>
+                    <option value="カクヨム連載中">カクヨム連載中</option>
+                    <option value="小説家になろう連載中">小説家になろう連載中</option>
+                    <option value="完結済">完結済</option>
+                    <option value="カクヨムコン応募作">カクヨムコン応募作</option>
+                    <option value="自主企画参加中">自主企画参加中</option>
+                    <option value="ノベルアップ＋連載中">ノベルアップ＋連載中</option>
+                    <option value="アルファポリス公開中">アルファポリス公開中</option>
+                    <option value="短編・読切公開中">短編・読切公開中</option>
+                  </select>
+                  <input type="text" id="input-status" class="input" placeholder="自由入力可" maxlength="24">
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">
+                  <span>ジャンルバッジ（最大3つ）</span>
+                  <span class="text-muted" style="font-size: 0.74rem;">自由入力＆チップ選択</span>
+                </label>
+                <div class="genre-inputs">
+                  <input type="text" id="input-genre-1" class="input" placeholder="ジャンル1" maxlength="16" aria-label="ジャンル1">
+                  <input type="text" id="input-genre-2" class="input" placeholder="ジャンル2" maxlength="16" aria-label="ジャンル2">
+                  <input type="text" id="input-genre-3" class="input" placeholder="ジャンル3" maxlength="16" aria-label="ジャンル3">
+                </div>
+                <div class="preset-chips" id="genre-preset-chips" aria-label="ジャンルプリセット">
+                  <button type="button" class="preset-chip" data-genre="異世界ファンタジー">異世界ファンタジー</button>
+                  <button type="button" class="preset-chip" data-genre="ラブコメ">ラブコメ</button>
+                  <button type="button" class="preset-chip" data-genre="現代ドラマ">現代ドラマ</button>
+                  <button type="button" class="preset-chip" data-genre="SF">SF</button>
+                  <button type="button" class="preset-chip" data-genre="ホラー">ホラー</button>
+                  <button type="button" class="preset-chip" data-genre="ミステリー">ミステリー</button>
+                  <button type="button" class="preset-chip" data-genre="和風ファンタジー">和風ファンタジー</button>
+                  <button type="button" class="preset-chip" data-genre="青春">青春</button>
+                  <button type="button" class="preset-chip" data-genre="恋愛">恋愛</button>
+                  <button type="button" class="preset-chip" data-genre="短編">短編</button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="input-synopsis" class="form-label">
+                  <span>あらすじ・見どころ紹介文</span>
+                  <span class="text-muted" style="font-size: 0.74rem;">改行＆自動折り返し対応</span>
+                </label>
+                <textarea id="input-synopsis" class="textarea textarea--compact" placeholder="作品のあらすじや、読者に推したい見どころを入力してください。"></textarea>
+              </div>
+
+              <div class="form-group">
+                <label for="input-spec" class="form-label">
+                  <span>文字数・話数・アピール欄（任意）</span>
+                </label>
+                <input type="text" id="input-spec" class="input" placeholder="例：全32話 / 約10万文字・1話約2,000文字でサクッと読めます！" maxlength="60">
+              </div>
+
+              <div class="form-group">
+                <label for="input-url" class="form-label">
+                  <span>作品URL（任意・Xポスト文にも自動反映）</span>
+                </label>
+                <input type="url" id="input-url" class="input" placeholder="https://kakuyomu.jp/works/..." maxlength="140">
+                <label class="check-chip mt-12" style="width: fit-content;">
+                  <input type="checkbox" id="opt-show-url" checked>
+                  <span>カード下部にURLテキストを表示する</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- タブ2：背景画像・フォント・カラー微調整 -->
+            <div id="tab-pane-design" class="tab-pane is-hidden">
+              <!-- 背景・表紙画像アップロード -->
+              <div class="form-group">
+                <span class="form-label">表紙イラスト・背景画像アップロード（任意）</span>
+                <div class="upload-zone">
+                  <div class="upload-controls">
+                    <label for="input-bg-file" class="btn btn-secondary btn-sm">画像を選択</label>
+                    <input type="file" id="input-bg-file" class="upload-file-input" accept="image/*">
+                    <span class="text-muted" style="font-size: 0.76rem;">JPG / PNG / WebP（ブラウザ内処理のみ）</span>
+                  </div>
+                  <div id="upload-preview-row" class="upload-preview-row is-hidden">
+                    <img id="upload-thumb" class="upload-thumb" src="" alt="アップロード画像プレビュー">
+                    <span id="upload-filename" class="upload-filename"></span>
+                    <button type="button" id="btn-remove-bg" class="btn btn-danger btn-sm">削除</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- レイアウトモード -->
+              <div class="form-group">
+                <span class="form-label">レイアウトモード</span>
+                <div class="segmented-control" style="width: 100%; display: grid; grid-template-columns: 1fr 1fr;" role="group" aria-label="レイアウトモード切り替え">
+                  <button type="button" class="segmented-btn is-active" data-layout="full">全面背景＋テキスト</button>
+                  <button type="button" class="segmented-btn" data-layout="split">左に表紙＋右に紹介文</button>
+                </div>
+                <p class="form-hint">※「左に表紙」モードは表紙画像を未選択でも装丁モックアップ枠でプレビューできます。</p>
+              </div>
+
+              <!-- オーバーレイ暗さ & ぼかし -->
+              <div class="slider-field">
+                <label for="range-overlay" class="form-label">
+                  <span>背景の暗さ（オーバーレイ透明度）</span>
+                  <span id="val-overlay" class="slider-val">55%</span>
+                </label>
+                <input type="range" id="range-overlay" class="range-input" min="0" max="90" step="5" value="55">
+              </div>
+
+              <div class="slider-field">
+                <label for="range-blur" class="form-label">
+                  <span>背景のぼかし（Blur）</span>
+                  <span id="val-blur" class="slider-val">4px</span>
+                </label>
+                <input type="range" id="range-blur" class="range-input" min="0" max="20" step="1" value="4">
+              </div>
+
+              <div class="divider-line"></div>
+
+              <!-- フォント切り替え -->
+              <div class="form-group">
+                <span class="form-label">フォントスタイル</span>
+                <div class="segmented-control" style="width: 100%; display: grid; grid-template-columns: 1fr 1fr;" role="group" aria-label="フォントスタイル切り替え">
+                  <button type="button" class="segmented-btn is-active" data-font="serif">明朝体（王道・文芸）</button>
+                  <button type="button" class="segmented-btn" data-font="sans">ゴシック（現代・ラノベ）</button>
+                </div>
+              </div>
+
+              <!-- タイトル文字サイズ微調整 -->
+              <div class="slider-field">
+                <label for="range-title-scale" class="form-label">
+                  <span>タイトル文字サイズ微調整</span>
+                  <span id="val-title-scale" class="slider-val">100%</span>
+                </label>
+                <input type="range" id="range-title-scale" class="range-input" min="75" max="130" step="5" value="100">
+              </div>
+
+              <!-- アクセントカラー -->
+              <div class="form-group">
+                <label for="input-accent-color" class="form-label">
+                  <span>アクセントカラー（枠線・バッジ色）</span>
+                </label>
+                <div class="color-picker-row">
+                  <input type="color" id="input-accent-color" class="color-input" value="#d4af37">
+                  <span id="accent-hex" class="color-hex">#D4AF37</span>
+                  <button type="button" id="btn-reset-color" class="btn btn-ghost btn-sm">テンプレ標準に戻す</button>
+                </div>
+              </div>
+
+              <!-- クレジット表記 ON/OFF -->
+              <div class="form-group">
+                <label class="check-chip" style="width: fit-content;">
+                  <input type="checkbox" id="opt-show-credit" checked>
+                  <span>右下に控えめなクレジット表記を入れる</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== 右カラム（スティッキー）：Canvasプレビュー＆テンプレート＆X投稿文 ========== -->
+        <div class="preview-sticky-col">
+          <!-- Canvasプレビューパネル -->
+          <div class="panel">
+            <div class="panel-header">
+              <div class="segmented-control" role="group" aria-label="画像サイズ（アスペクト比）切り替え">
+                <button type="button" class="segmented-btn is-active" data-size="16x9">16:9 横長</button>
+                <button type="button" class="segmented-btn" data-size="4x5">4:5 縦長</button>
+                <button type="button" class="segmented-btn" data-size="1x1">1:1 正方形</button>
+              </div>
+              <button type="button" id="btn-download" class="btn btn-primary btn-sm">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                高画質PNGをダウンロード
+              </button>
+            </div>
+
+            <!-- リアルタイムCanvas描画ステージ -->
+            <div class="card-canvas-stage">
+              <canvas id="card-canvas" width="1200" height="675" aria-label="作品紹介カードのリアルタイムプレビュー"></canvas>
+            </div>
+
+            <!-- テンプレート6種セレクター -->
+            <div class="panel-body">
+              <div class="canvas-info-bar mb-16">
+                <span class="form-label" style="margin: 0;">世界観デザインテンプレート（全6種）</span>
+                <span id="canvas-resolution-badge" class="badge badge-cyan">1200 × 675 px</span>
+              </div>
+
+              <div class="template-grid" role="radiogroup" aria-label="デザインテンプレート選択">
+                <button type="button" class="template-card is-active" data-template="dark-fantasy">
+                  <span class="template-swatch template-swatch--dark-fantasy" aria-hidden="true"></span>
+                  <span class="template-meta">
+                    <span class="template-name">深夜の書斎</span>
+                    <span class="template-sub">ダークファンタジー</span>
+                  </span>
+                </button>
+
+                <button type="button" class="template-card" data-template="high-fantasy">
+                  <span class="template-swatch template-swatch--high-fantasy" aria-hidden="true"></span>
+                  <span class="template-meta">
+                    <span class="template-name">羊皮紙の冒険譚</span>
+                    <span class="template-sub">王道ハイファンタジー</span>
+                  </span>
+                </button>
+
+                <button type="button" class="template-card" data-template="youth-romcom">
+                  <span class="template-swatch template-swatch--youth-romcom" aria-hidden="true"></span>
+                  <span class="template-meta">
+                    <span class="template-name">青空のページ</span>
+                    <span class="template-sub">爽やか青春・ラブコメ</span>
+                  </span>
+                </button>
+
+                <button type="button" class="template-card" data-template="cyber-sf">
+                  <span class="template-swatch template-swatch--cyber-sf" aria-hidden="true"></span>
+                  <span class="template-meta">
+                    <span class="template-name">ネオンHUD</span>
+                    <span class="template-sub">サイバーSF・近未来</span>
+                  </span>
+                </button>
+
+                <button type="button" class="template-card" data-template="wafu">
+                  <span class="template-swatch template-swatch--wafu" aria-hidden="true"></span>
+                  <span class="template-meta">
+                    <span class="template-name">和紙と朱印</span>
+                    <span class="template-sub">和風あやかし・歴史</span>
+                  </span>
+                </button>
+
+                <button type="button" class="template-card" data-template="mystery-horror">
+                  <span class="template-swatch template-swatch--mystery-horror" aria-hidden="true"></span>
+                  <span class="template-meta">
+                    <span class="template-name">深紅のミステリー</span>
+                    <span class="template-sub">ホラー・サスペンス</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- X（旧Twitter）投稿用テキスト自動生成パネル -->
+          <div class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">X（旧Twitter）宣伝ポスト文 自動生成</h2>
+              <span id="x-char-counter" class="x-counter">0 / 140文字</span>
+            </div>
+            <div class="panel-body">
+              <label for="x-post-output" class="form-label" style="margin-bottom: 8px;">
+                <span>入力内容から自動生成（そのまま編集も可能）</span>
+              </label>
+              <textarea id="x-post-output" class="textarea x-post-textarea" spellcheck="false"></textarea>
+              <div class="btn-group mt-12" style="justify-content: space-between;">
+                <div class="btn-group">
+                  <button type="button" id="btn-copy-post" class="btn btn-primary btn-sm">ポスト文をコピー</button>
+                  <button type="button" id="btn-regen-post" class="btn btn-secondary btn-sm">入力から再生成</button>
+                </div>
+                <a id="btn-open-x" href="https://twitter.com/intent/tweet" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">
+                  Xの投稿画面を開く ↗
+                </a>
+              </div>
+              <p class="form-hint">
+                ※ 画像をダウンロードした後、Xの投稿画面に画像を添付してコピーしたポスト文を貼り付けてください。
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 広告枠（メインエリア下部：300x250） -->
+      <section class="ad-band ad-band--bottom" aria-label="おすすめ作品・広告エリア">
+        <div class="aw-ad" data-size="300x250"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ========== 共通フッター ========== -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-meta">
+        <p class="footer-creator">
+          制作：<strong>匿名の作家さん（Anonymous Writer）</strong>
+        </p>
+        <p class="footer-official">
+          公式サイト：
+          <a href="https://aw-anonymous-writer.github.io/index.html" target="_blank" rel="noopener noreferrer">
+            『物語の帰り道』
+          </a>
+        </p>
+      </div>
+      <p class="footer-disclaimer">
+        ※当サイトは個人のWeb小説作家が制作した非公式の便利ツール集です。各小説投稿サイト運営会社様とは一切関係ありません。
+      </p>
+      <p class="footer-copy">&copy; Anonymous Writer's Lab (AWL)</p>
+    </div>
+  </footer>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- ツール専用スクリプト & 自作広告配信スクリプト -->
+  <script src="../js/card.js" defer></script>
+  <script src="https://aw-anonymous-writer.github.io/ad/ad-loader.js" defer></script>
+</body>
+</html>
