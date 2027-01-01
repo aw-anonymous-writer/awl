@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>推敲・文章クセチェッカー｜Anonymous Writer's Lab（AWL）</title>
+  <meta name="description" content="同じ文末の連続・長すぎる一文・三点リーダーやダッシュの奇数個ミス・閉じカッコ前の句点・頻出接続詞を自動検出し色分けハイライトするWeb小説推敲ツール。">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect width='44' height='44' rx='10' fill='%230f172a'/%3E%3Cpath d='M17 8h10M19 8v8.5L10.5 31a4 4 0 0 0 3.4 6h16.2a4 4 0 0 0 3.4-6L25 16.5V8' fill='none' stroke='%2338bdf8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M22 17l4.2 8.2L22 31l-4.2-5.8L22 17z' fill='%237dd3fc'/%3E%3Ccircle cx='22' cy='24.5' r='1.3' fill='%230f172a'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    /* ツール2固有のスタイル */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: rgba(15, 23, 42, 0.55);
+      transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
+    }
+
+    .back-link:hover {
+      color: var(--accent-cyan);
+      border-color: var(--border-accent);
+      background: var(--accent-cyan-soft);
+    }
+
+    /* 統計ダッシュボード */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .stat-card--accent {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stat-sub {
+      display: block;
+      margin-top: 4px;
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      line-height: 1.35;
+    }
+
+    .stat-value--purple {
+      color: #a78bfa;
+    }
+
+    /* 設定コントロールバー */
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    .setting-box {
+      padding: 12px 14px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+    }
+
+    .setting-box-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .setting-value-pill {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      padding: 2px 9px;
+      background: var(--accent-cyan-soft);
+      border-radius: var(--radius-pill);
+    }
+
+    .range-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .range-row .input-num {
+      width: 72px;
+      padding: 5px 8px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      font-weight: 600;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
+    }
+
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    /* 凡例ドット */
+    .legend-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    .legend-dot--ending {
+      background: rgba(251, 191, 36, 0.85);
+      box-shadow: 0 0 6px rgba(251, 191, 36, 0.45);
+    }
+
+    .legend-dot--long {
+      background: rgba(251, 113, 133, 0.85);
+      box-shadow: 0 0 6px rgba(251, 113, 133, 0.45);
+    }
+
+    .legend-dot--symbol {
+      background: rgba(139, 92, 246, 0.9);
+      box-shadow: 0 0 6px rgba(139, 92, 246, 0.5);
+    }
+
+    .legend-dot--word {
+      background: rgba(56, 189, 248, 0.9);
+      box-shadow: 0 0 6px rgba(56, 189, 248, 0.45);
+    }
+
+    /* 推敲ハイライト（仕様準拠カラー） */
+    .check-preview {
+      min-height: 360px;
+      max-height: 580px;
+      padding: 18px;
+      font-size: 0.95rem;
+      line-height: 2.05;
+      color: var(--text-primary);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-y: auto;
+    }
+
+    .check-empty {
+      color: var(--text-dim);
+      font-size: 0.9rem;
+    }
+
+    .chk-mark {
+      color: inherit;
+      border-radius: 3px;
+      padding: 1px 2px;
+      cursor: help;
+      transition: filter 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .chk-mark:hover,
+    .chk-mark:focus {
+      outline: none;
+      filter: brightness(1.18);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.45);
+    }
+
+    /* ① 文末連続：黄色系マーカー */
+    .chk-mark--ending {
+      background: rgba(250, 204, 21, 0.28);
+      border-bottom: 2px solid #facc15;
+    }
+
+    /* ② 長すぎる一文：赤・ピンク系マーカー */
+    .chk-mark--long {
+      background: rgba(244, 63, 94, 0.22);
+      border-bottom: 2px solid #fb7185;
+    }
+
+    /* ③ 記号ルール違反・閉じカッコ前句点：青・紫系マーカー */
+    .chk-mark--symbol {
+      background: rgba(139, 92, 246, 0.32);
+      border-bottom: 2px solid #a78bfa;
+    }
+
+    /* ランキング選択単語の一時ハイライト：シアン系 */
+    .chk-mark--word {
+      background: rgba(56, 189, 248, 0.26);
+      border-bottom: 2px solid #38bdf8;
+    }
+
+    /* 複数ルール重複時の視認性向上 */
+    .chk-mark--multi {
+      background-image: linear-gradient(135deg, rgba(244, 63, 94, 0.26) 0%, rgba(250, 204, 21, 0.26) 50%, rgba(139, 92, 246, 0.32) 100%);
+      border-bottom: 2px double #f8fafc;
+    }
+
+    /* 頻出接続詞・指示語ランキング */
+    .ranking-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ranking-item {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      transition: border-color var(--transition-fast), background var(--transition-fast);
+    }
+
+    .ranking-item:hover {
+      border-color: var(--border-accent);
+      background: rgba(30, 41, 59, 0.85);
+    }
+
+    .ranking-item.is-selected {
+      border-color: var(--accent-cyan);
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    .ranking-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.88rem;
+    }
+
+    .ranking-rank {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: #0b1120;
+      background: var(--accent-cyan);
+      border-radius: 50%;
+      margin-right: 8px;
+      flex-shrink: 0;
+    }
+
+    .ranking-word {
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .ranking-count {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #7dd3fc;
+    }
+
+    .ranking-bar-bg {
+      width: 100%;
+      height: 6px;
+      background: var(--bg-input);
+      border-radius: var(--radius-pill);
+      overflow: hidden;
+    }
+
+    .ranking-bar-fill {
+      height: 100%;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(90deg, #38bdf8, #818cf8);
+    }
+
+    /* 指摘一覧ミニリスト */
+    .issue-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+
+    .issue-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px 10px;
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      background: rgba(15, 23, 42, 0.65);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+    }
+
+    /* フローティングツールチップ（PCホバー＆スマホタップ対応） */
+    .check-tooltip {
+      position: fixed;
+      z-index: 120;
+      max-width: min(340px, calc(100vw - 24px));
+      padding: 10px 13px;
+      font-size: 0.8rem;
+      line-height: 1.55;
+      color: #f8fafc;
+      background: rgba(11, 17, 32, 0.96);
+      border: 1px solid var(--border-accent);
+      border-radius: var(--radius-md);
+      box-shadow: 0 12px 28px rgba(2, 6, 23, 0.65), 0 0 16px rgba(56, 189, 248, 0.18);
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.14s ease, transform 0.14s ease;
+    }
+
+    .check-tooltip.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .check-tooltip-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .check-tooltip-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+    }
+
+    .check-tooltip-item .legend-dot {
+      margin-top: 5px;
+    }
+
+    .preview-hint {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    @media (max-width: 1024px) {
+      .dashboard-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 720px) {
+      .dashboard-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .settings-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- ========== 共通ヘッダー ========== -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="../index.html" class="brand-logo" aria-label="Anonymous Writer's Lab トップページ">
+        <svg class="brand-logo-svg" viewBox="0 0 328 46" width="328" height="46" role="img" aria-hidden="true">
+          <defs>
+            <linearGradient id="awl-grad-main" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#38bdf8" />
+              <stop offset="100%" stop-color="#818cf8" />
+            </linearGradient>
+            <linearGradient id="awl-grad-liquid" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.32" />
+              <stop offset="100%" stop-color="#6366f1" stop-opacity="0.55" />
+            </linearGradient>
+          </defs>
+          <rect x="1" y="1" width="44" height="44" rx="11" fill="#0c1425" stroke="url(#awl-grad-main)" stroke-opacity="0.45" stroke-width="1.2" />
+          <path d="M13.6 28.5 C17 26.8, 27 30.2, 32.4 28.5 L34.6 32.3 C35.7 34.2, 34.3 36.6, 32.1 36.6 L13.9 36.6 C11.7 36.6, 10.3 34.2, 11.4 32.3 Z" fill="url(#awl-grad-liquid)" />
+          <path d="M18.2 9.5 H27.8 M20 9.5 V16.8 L11.4 32.1 C10.3 34.1, 11.7 36.6, 14 36.6 H32 C34.3 36.6, 35.7 34.1, 34.6 32.1 L26 16.8 V9.5" fill="none" stroke="url(#awl-grad-main)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M23 16.2 L27.6 25.4 L24.6 31.8 H21.4 L18.4 25.4 Z" fill="#e0f2fe" fill-opacity="0.95" />
+          <line x1="23" y1="16.4" x2="23" y2="24.2" stroke="#0f172a" stroke-width="1.3" stroke-linecap="round" />
+          <circle cx="23" cy="25.4" r="1.45" fill="#0f172a" />
+          <circle cx="27.2" cy="14" r="1.2" fill="#38bdf8" />
+          <circle cx="29.6" cy="11.2" r="0.9" fill="#818cf8" />
+
+          <text x="58" y="22" font-family="'Inter', 'Noto Sans JP', sans-serif" font-size="16.5" font-weight="700" letter-spacing="0.02em" fill="#f1f5f9">
+            Anonymous Writer's <tspan fill="#38bdf8">Lab</tspan>
+          </text>
+          <rect x="58" y="28" width="34" height="13" rx="3.5" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-opacity="0.4" stroke-width="0.8" />
+          <text x="75" y="37.5" text-anchor="middle" font-family="'Inter', sans-serif" font-size="8.5" font-weight="700" letter-spacing="0.1em" fill="#7dd3fc">AWL</text>
+          <text x="99" y="37.5" font-family="'Inter', sans-serif" font-size="9.5" font-weight="500" letter-spacing="0.11em" fill="#94a3b8">WEB NOVEL CREATOR TOOLS</text>
+        </svg>
+      </a>
+
+      <nav class="site-nav" aria-label="ツールナビゲーション">
+        <a href="convert.html" class="nav-link">記法変換</a>
+        <a href="check.html" class="nav-link is-active" aria-current="page">推敲チェック</a>
+        <a href="preview.html" class="nav-link">縦書きプレビュー</a>
+        <a href="card.html" class="nav-link">Xカード作成</a>
+        <a href="https://aw-anonymous-writer.github.io/index.html" class="nav-link nav-link--external" target="_blank" rel="noopener noreferrer">
+          物語の帰り道
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+            <polyline points="15 3 21 3 21 9" />
+            <line x1="10" y1="14" x2="21" y2="3" />
+          </svg>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ========== 広告枠（ヘッダー下：728x90） ========== -->
+  <div class="ad-band ad-band--top" aria-label="広告エリア">
+    <div class="container">
+      <div class="aw-ad" data-size="728x90"></div>
+    </div>
+  </div>
+
+  <!-- ========== メインコンテンツ ========== -->
+  <main class="site-main">
+    <div class="container">
+      <!-- パンくず & トップへ戻る -->
+      <div class="toolbar mb-16">
+        <nav class="breadcrumb" style="margin-bottom: 0;" aria-label="パンくずリスト">
+          <a href="../index.html">AWL トップ</a>
+          <span class="breadcrumb-sep" aria-hidden="true">/</span>
+          <span>推敲・文章クセチェッカー</span>
+        </nav>
+        <a href="../index.html" class="back-link">← ツール一覧（トップ）へ戻る</a>
+      </div>
+
+      <!-- ツールヘッダー -->
+      <header class="tool-page-header">
+        <div class="tool-page-header-top">
+          <span class="tool-code">LAB-02</span>
+          <span class="badge badge-cyan">投稿前の最終推敲</span>
+        </div>
+        <h1 class="tool-page-title">推敲・文章クセチェッカー</h1>
+        <p class="tool-page-lead">
+          文末の連続・長すぎる一文・三点リーダーやダッシュの奇数ミス・閉じカッコ前の句点・頻出接続詞を自動検出して色分けハイライトします。
+        </p>
+      </header>
+
+      <!-- サマリー＆統計ダッシュボード -->
+      <section class="dashboard-grid" aria-label="原稿の統計と検出サマリー">
+        <div class="stat-card">
+          <span class="stat-label">総文字数（空白・改行除く）</span>
+          <span class="stat-value stat-value--cyan" id="stat-chars-clean">0</span>
+          <span class="stat-sub" id="stat-chars-raw">すべて含む：0 文字</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">400字詰め原稿用紙</span>
+          <span class="stat-value" id="stat-manuscript">0.0 枚</span>
+          <span class="stat-sub" id="stat-lines">行数：0 行</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">予想読了時間</span>
+          <span class="stat-value stat-value--success" id="stat-readtime">0 秒</span>
+          <span class="stat-sub">目安：550文字 / 分</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">文末連続アラート</span>
+          <span class="stat-value stat-value--warning" id="stat-ending-count">0 件</span>
+          <span class="stat-sub">黄色マーカー</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">長すぎる一文</span>
+          <span class="stat-value stat-value--danger" id="stat-long-count">0 件</span>
+          <span class="stat-sub">赤・ピンクマーカー</span>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">記号・句点ミス</span>
+          <span class="stat-value stat-value--purple" id="stat-symbol-count">0 件</span>
+          <span class="stat-sub">青・紫マーカー</span>
+        </div>
+      </section>
+
+      <!-- チェック条件・絞り込みパネル -->
+      <section class="panel mb-16" aria-labelledby="check-settings-title">
+        <div class="panel-header">
+          <h2 id="check-settings-title" class="panel-title">解析ルール・ハイライト絞り込み設定</h2>
+          <div class="btn-group">
+            <label class="check-chip">
+              <input type="checkbox" id="opt-realtime" checked>
+              <span>リアルタイム解析</span>
+            </label>
+            <button type="button" id="btn-analyze" class="btn btn-primary btn-sm">推敲チェックを実行</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <!-- しきい値調整 -->
+          <div class="settings-grid">
+            <div class="setting-box">
+              <div class="setting-box-head">
+                <label for="ending-threshold">同じ文末の連続しきい値</label>
+                <span class="setting-value-pill" id="ending-threshold-label">3回連続以上</span>
+              </div>
+              <div class="segmented-control" role="group" aria-label="文末連続回数の選択">
+                <button type="button" class="segmented-btn" data-ending-min="2">2回連続から警告</button>
+                <button type="button" class="segmented-btn is-active" data-ending-min="3">3回連続から警告</button>
+              </div>
+              <input type="hidden" id="ending-threshold" value="3">
+            </div>
+
+            <div class="setting-box">
+              <div class="setting-box-head">
+                <label for="long-threshold-range">長すぎる一文のしきい値（60〜150文字）</label>
+                <span class="setting-value-pill" id="long-threshold-label">80文字以上</span>
+              </div>
+              <div class="range-row">
+                <input type="range" id="long-threshold-range" class="range-input" min="60" max="150" step="5" value="80">
+                <input type="number" id="long-threshold-num" class="input-num" min="60" max="150" step="1" value="80" aria-label="長文しきい値文字数">
+              </div>
+            </div>
+          </div>
+
+          <!-- チェック項目 ON/OFF -->
+          <div class="filter-bar">
+            <div class="option-grid" role="group" aria-label="ハイライト表示項目の切り替え">
+              <label class="check-chip">
+                <input type="checkbox" id="chk-ending" checked>
+                <span class="legend-dot legend-dot--ending" aria-hidden="true"></span>
+                <span>① 文末の連続</span>
+              </label>
+
+              <label class="check-chip">
+                <input type="checkbox" id="chk-long" checked>
+                <span class="legend-dot legend-dot--long" aria-hidden="true"></span>
+                <span>② 長すぎる一文</span>
+              </label>
+
+              <label class="check-chip">
+                <input type="checkbox" id="chk-symbol" checked>
+                <span class="legend-dot legend-dot--symbol" aria-hidden="true"></span>
+                <span>③ 三点リーダー・ダッシュ奇数</span>
+              </label>
+
+              <label class="check-chip">
+                <input type="checkbox" id="chk-quote-period" checked>
+                <span class="legend-dot legend-dot--symbol" aria-hidden="true"></span>
+                <span>閉じカッコ前の句点（。」）</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- メイン作業エリア（左：原稿入力 ／ 右：ハイライト結果） -->
+      <section class="workspace-grid workspace-grid--2col" aria-label="原稿入力と推敲結果">
+        <!-- 原稿入力パネル -->
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">原稿テキスト入力</h2>
+            <div class="btn-group">
+              <button type="button" id="btn-sample" class="btn btn-secondary btn-sm">サンプル挿入</button>
+              <button type="button" id="btn-clear" class="btn btn-ghost btn-sm">クリア</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <label for="manuscript-input" class="form-label" style="margin-bottom: 8px;">
+              <span>推敲したい本文を貼り付けてください</span>
+            </label>
+            <textarea
+              id="manuscript-input"
+              class="textarea textarea--tall"
+              placeholder="ここに小説の原稿を入力・ペーストしてください。&#10;「サンプル挿入」ボタンを押すと、わざと文章クセを仕込んだ推敲練習用の例文を試せます。"
+              spellcheck="false"
+            ></textarea>
+          </div>
+        </div>
+
+        <!-- ハイライト結果プレビュー -->
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">推敲ハイライト結果</h2>
+            <span class="preview-hint">色付き箇所にカーソル／タップで理由を表示</span>
+          </div>
+          <div class="panel-body">
+            <div id="result-preview" class="check-preview" aria-live="polite">
+              <span class="check-empty">原稿を入力すると、ここに色分けされた推敲結果が表示されます。</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 下段分析パネル（左：頻出接続詞・指示語トップ5 ／ 右：検出アラート一覧） -->
+      <section class="workspace-grid workspace-grid--2col mt-20" aria-label="詳細分析レポート">
+        <!-- ④ 頻出接続詞・指示語ランキング -->
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">
+              <span class="legend-dot legend-dot--word" aria-hidden="true"></span>
+              <span>頻出 接続詞・指示語 トップ5</span>
+            </h2>
+            <button type="button" id="btn-clear-word" class="btn btn-ghost btn-sm" style="display: none;">強調を解除</button>
+          </div>
+          <div class="panel-body">
+            <p class="form-hint" style="margin-top: 0; margin-bottom: 12px;">
+              無意識に多用しがちな語を自動カウントします。項目をクリックすると本文中の出現位置をシアン色で強調できます。
+            </p>
+            <ul id="word-ranking-list" class="ranking-list">
+              <li class="text-muted text-sm">原稿を入力すると、頻出語のトップ5が表示されます。</li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- 検出アラート一覧 -->
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">検出された指摘サマリー</h2>
+            <span class="badge badge-indigo" id="issue-total-badge">0件</span>
+          </div>
+          <div class="panel-body">
+            <ul id="issue-summary-list" class="issue-list">
+              <li class="text-muted text-sm">現在、検出されている指摘はありません。</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 広告枠（メインエリア下部：300x250） -->
+      <section class="ad-band ad-band--bottom" aria-label="おすすめ作品・広告エリア">
+        <div class="aw-ad" data-size="300x250"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ========== 共通フッター ========== -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-meta">
+        <p class="footer-creator">
+          制作：<strong>匿名の作家さん（Anonymous Writer）</strong>
+        </p>
+        <p class="footer-official">
+          公式サイト：
+          <a href="https://aw-anonymous-writer.github.io/index.html" target="_blank" rel="noopener noreferrer">
+            『物語の帰り道』
+          </a>
+        </p>
+      </div>
+      <p class="footer-disclaimer">
+        ※当サイトは個人のWeb小説作家が制作した非公式の便利ツール集です。各小説投稿サイト運営会社様とは一切関係ありません。
+      </p>
+      <p class="footer-copy">&copy; Anonymous Writer's Lab (AWL)</p>
+    </div>
+  </footer>
+
+  <!-- フローティングツールチップ & トースト -->
+  <div id="check-tooltip" class="check-tooltip" role="tooltip" aria-hidden="true"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- ツール専用スクリプト & 自作広告配信スクリプト -->
+  <script src="../js/check.js" defer></script>
+  <script src="https://aw-anonymous-writer.github.io/ad/ad-loader.js" defer></script>
+</body>
+</html>
