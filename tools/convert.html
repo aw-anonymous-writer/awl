@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>他サイト記法 相互変換ツール｜Anonymous Writer's Lab（AWL）</title>
+  <meta name="description" content="カクヨム・小説家になろう・ノベルアップ＋・アルファポリスのルビ・傍点（圏点）記法をブラウザ上で一括相互変換できるWeb小説作家向け無料ツール。">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect width='44' height='44' rx='10' fill='%230f172a'/%3E%3Cpath d='M17 8h10M19 8v8.5L10.5 31a4 4 0 0 0 3.4 6h16.2a4 4 0 0 0 3.4-6L25 16.5V8' fill='none' stroke='%2338bdf8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M22 17l4.2 8.2L22 31l-4.2-5.8L22 17z' fill='%237dd3fc'/%3E%3Ccircle cx='22' cy='24.5' r='1.3' fill='%230f172a'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    /* ツール1固有のレイアウト調整 */
+    .mode-selector-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .mode-option {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 14px 16px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      transition: border-color var(--transition-fast), background var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .mode-option:hover {
+      border-color: var(--border-strong);
+      background: rgba(15, 23, 42, 0.9);
+    }
+
+    .mode-option input[type="radio"] {
+      position: absolute;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+      pointer-events: none;
+    }
+
+    .mode-option.is-selected {
+      border-color: var(--accent-cyan);
+      background: rgba(56, 189, 248, 0.1);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
+    .mode-option-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .mode-badge {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent-cyan);
+    }
+
+    .mode-radio-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid var(--border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: border-color var(--transition-fast);
+    }
+
+    .mode-option.is-selected .mode-radio-dot {
+      border-color: var(--accent-cyan);
+    }
+
+    .mode-option.is-selected .mode-radio-dot::after {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+    }
+
+    .mode-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.4;
+    }
+
+    .mode-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .options-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .options-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .inline-select-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px 5px 12px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      font-size: 0.84rem;
+      color: var(--text-secondary);
+    }
+
+    .inline-select-wrap select {
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 4px;
+    }
+
+    .inline-select-wrap select option {
+      background: var(--bg-primary);
+      color: var(--text-primary);
+    }
+
+    .char-counter {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .char-counter strong {
+      color: var(--accent-cyan);
+      font-weight: 700;
+    }
+
+    .convert-summary {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .rule-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    .rule-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+    }
+
+    .rule-table th,
+    .rule-table td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: top;
+    }
+
+    .rule-table th {
+      color: var(--text-muted);
+      font-weight: 600;
+      background: rgba(15, 23, 42, 0.5);
+      white-space: nowrap;
+    }
+
+    .rule-table code {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(15, 23, 42, 0.85);
+      color: #7dd3fc;
+      border: 1px solid var(--border-subtle);
+      white-space: nowrap;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: rgba(15, 23, 42, 0.55);
+      transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
+    }
+
+    .back-link:hover {
+      color: var(--accent-cyan);
+      border-color: var(--border-accent);
+      background: var(--accent-cyan-soft);
+    }
+
+    @media (max-width: 900px) {
+      .mode-selector-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- ========== 共通ヘッダー ========== -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="../index.html" class="brand-logo" aria-label="Anonymous Writer's Lab トップページ">
+        <svg class="brand-logo-svg" viewBox="0 0 328 46" width="328" height="46" role="img" aria-hidden="true">
+          <defs>
+            <linearGradient id="awl-grad-main" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#38bdf8" />
+              <stop offset="100%" stop-color="#818cf8" />
+            </linearGradient>
+            <linearGradient id="awl-grad-liquid" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.32" />
+              <stop offset="100%" stop-color="#6366f1" stop-opacity="0.55" />
+            </linearGradient>
+          </defs>
+          <rect x="1" y="1" width="44" height="44" rx="11" fill="#0c1425" stroke="url(#awl-grad-main)" stroke-opacity="0.45" stroke-width="1.2" />
+          <path d="M13.6 28.5 C17 26.8, 27 30.2, 32.4 28.5 L34.6 32.3 C35.7 34.2, 34.3 36.6, 32.1 36.6 L13.9 36.6 C11.7 36.6, 10.3 34.2, 11.4 32.3 Z" fill="url(#awl-grad-liquid)" />
+          <path d="M18.2 9.5 H27.8 M20 9.5 V16.8 L11.4 32.1 C10.3 34.1, 11.7 36.6, 14 36.6 H32 C34.3 36.6, 35.7 34.1, 34.6 32.1 L26 16.8 V9.5" fill="none" stroke="url(#awl-grad-main)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M23 16.2 L27.6 25.4 L24.6 31.8 H21.4 L18.4 25.4 Z" fill="#e0f2fe" fill-opacity="0.95" />
+          <line x1="23" y1="16.4" x2="23" y2="24.2" stroke="#0f172a" stroke-width="1.3" stroke-linecap="round" />
+          <circle cx="23" cy="25.4" r="1.45" fill="#0f172a" />
+          <circle cx="27.2" cy="14" r="1.2" fill="#38bdf8" />
+          <circle cx="29.6" cy="11.2" r="0.9" fill="#818cf8" />
+
+          <text x="58" y="22" font-family="'Inter', 'Noto Sans JP', sans-serif" font-size="16.5" font-weight="700" letter-spacing="0.02em" fill="#f1f5f9">
+            Anonymous Writer's <tspan fill="#38bdf8">Lab</tspan>
+          </text>
+          <rect x="58" y="28" width="34" height="13" rx="3.5" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-opacity="0.4" stroke-width="0.8" />
+          <text x="75" y="37.5" text-anchor="middle" font-family="'Inter', sans-serif" font-size="8.5" font-weight="700" letter-spacing="0.1em" fill="#7dd3fc">AWL</text>
+          <text x="99" y="37.5" font-family="'Inter', sans-serif" font-size="9.5" font-weight="500" letter-spacing="0.11em" fill="#94a3b8">WEB NOVEL CREATOR TOOLS</text>
+        </svg>
+      </a>
+
+      <nav class="site-nav" aria-label="ツールナビゲーション">
+        <a href="convert.html" class="nav-link is-active" aria-current="page">記法変換</a>
+        <a href="check.html" class="nav-link">推敲チェック</a>
+        <a href="preview.html" class="nav-link">縦書きプレビュー</a>
+        <a href="card.html" class="nav-link">Xカード作成</a>
+        <a href="https://aw-anonymous-writer.github.io/index.html" class="nav-link nav-link--external" target="_blank" rel="noopener noreferrer">
+          物語の帰り道
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+            <polyline points="15 3 21 3 21 9" />
+            <line x1="10" y1="14" x2="21" y2="3" />
+          </svg>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- ========== 広告枠（ヘッダー下：728x90） ========== -->
+  <div class="ad-band ad-band--top" aria-label="広告エリア">
+    <div class="container">
+      <div class="aw-ad" data-size="728x90"></div>
+    </div>
+  </div>
+
+  <!-- ========== メインコンテンツ ========== -->
+  <main class="site-main">
+    <div class="container">
+      <!-- パンくず & トップへ戻る -->
+      <div class="toolbar mb-16">
+        <nav class="breadcrumb" style="margin-bottom: 0;" aria-label="パンくずリスト">
+          <a href="../index.html">AWL トップ</a>
+          <span class="breadcrumb-sep" aria-hidden="true">/</span>
+          <span>他サイト記法 相互変換ツール</span>
+        </nav>
+        <a href="../index.html" class="back-link">← ツール一覧（トップ）へ戻る</a>
+      </div>
+
+      <!-- ツールヘッダー -->
+      <header class="tool-page-header">
+        <div class="tool-page-header-top">
+          <span class="tool-code">LAB-01</span>
+          <span class="badge badge-cyan">マルチ投稿対応</span>
+        </div>
+        <h1 class="tool-page-title">他サイト記法 相互変換ツール</h1>
+        <p class="tool-page-lead">
+          カクヨム・小説家になろう・ノベルアップ＋・アルファポリス独自のルビや傍点（圏点）記法をルール通りに一括変換します。
+        </p>
+      </header>
+
+      <!-- 変換モード & オプションパネル -->
+      <section class="panel mb-16" aria-labelledby="mode-panel-title">
+        <div class="panel-header">
+          <h2 id="mode-panel-title" class="panel-title">変換方向・オプション設定</h2>
+          <div class="convert-summary" id="convert-summary" aria-live="polite">
+            <span class="badge badge-indigo">待機中</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          <!-- 変換モード選択（ラジオカード） -->
+          <div class="mode-selector-grid" role="radiogroup" aria-label="変換モード選択">
+            <label class="mode-option is-selected" data-mode-card="to-kakuyomu">
+              <input type="radio" name="convertMode" value="to-kakuyomu" checked>
+              <div class="mode-option-head">
+                <span class="mode-badge">MODE A</span>
+                <span class="mode-radio-dot" aria-hidden="true"></span>
+              </div>
+              <span class="mode-title">他サイト形式 → カクヨム形式</span>
+              <span class="mode-sub">なろう・ノベルアップ＋・アルファポリスのルビや傍点をカクヨム記法へ統合</span>
+            </label>
+
+            <label class="mode-option" data-mode-card="to-narou">
+              <input type="radio" name="convertMode" value="to-narou">
+              <div class="mode-option-head">
+                <span class="mode-badge">MODE B</span>
+                <span class="mode-radio-dot" aria-hidden="true"></span>
+              </div>
+              <span class="mode-title">カクヨム形式 → 小説家になろう形式</span>
+              <span class="mode-sub">《《傍点》》を1文字ずつの ｜文《・》｜字《・》 へ自動分解変換</span>
+            </label>
+
+            <label class="mode-option" data-mode-card="to-novelup">
+              <input type="radio" name="convertMode" value="to-novelup">
+              <div class="mode-option-head">
+                <span class="mode-badge">MODE C</span>
+                <span class="mode-radio-dot" aria-hidden="true"></span>
+              </div>
+              <span class="mode-title">カクヨム形式 → ノベルアップ＋形式</span>
+              <span class="mode-sub">《《傍点》》を文字数分の「・」を並べた ｜文字《・・》 へ変換</span>
+            </label>
+          </div>
+
+          <!-- 変換オプション -->
+          <div class="options-bar">
+            <div class="options-group">
+              <div class="inline-select-wrap">
+                <label for="bar-style">ルビ開始記号：</label>
+                <select id="bar-style">
+                  <option value="full" selected>全角「｜」に統一</option>
+                  <option value="half">半角「|」に統一</option>
+                </select>
+              </div>
+
+              <label class="check-chip">
+                <input type="checkbox" id="opt-aozora" checked>
+                <span>縦棒なしルビ（漢字《かんじ》）を自動補完</span>
+              </label>
+
+              <label class="check-chip" id="opt-paren-wrap">
+                <input type="checkbox" id="opt-paren-ruby" checked>
+                <span>なろう丸括弧ルビ（｜漢字（かんじ））も変換</span>
+              </label>
+            </div>
+
+            <div class="options-group">
+              <label class="check-chip">
+                <input type="checkbox" id="opt-realtime" checked>
+                <span>リアルタイム自動変換</span>
+              </label>
+              <button type="button" id="btn-convert" class="btn btn-primary btn-sm">
+                変換を実行
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2ペイン エディタエリア -->
+      <section class="workspace-grid workspace-grid--2col" aria-label="テキスト変換エディタ">
+        <!-- 左：変換前 -->
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">
+              <span>変換前テキスト</span>
+              <span class="badge badge-indigo" id="source-label">なろう / 他サイト</span>
+            </h2>
+            <div class="btn-group">
+              <button type="button" id="btn-sample" class="btn btn-secondary btn-sm">サンプル挿入</button>
+              <button type="button" id="btn-clear" class="btn btn-ghost btn-sm">クリア</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <label for="input-text" class="form-label" style="margin-bottom: 8px;">
+              <span>原稿を貼り付けてください</span>
+              <span class="char-counter" id="input-counter"><strong>0</strong> 文字（改行除く） / 0 行</span>
+            </label>
+            <textarea
+              id="input-text"
+              class="textarea textarea--tall"
+              placeholder="ここに変換したい小説の本文を入力・ペーストしてください。&#10;「サンプル挿入」ボタンで、選択中のモードに合った例文をすぐ試せます。"
+              spellcheck="false"
+            ></textarea>
+          </div>
+        </div>
+
+        <!-- 右：変換後 -->
+        <div class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">
+              <span>変換後テキスト</span>
+              <span class="badge badge-cyan" id="target-label">カクヨム</span>
+            </h2>
+            <div class="btn-group">
+              <button type="button" id="btn-swap" class="btn btn-ghost btn-sm" title="変換結果を左の入力欄へ送って再変換します">入力へ反映</button>
+              <button type="button" id="btn-copy" class="btn btn-primary btn-sm">変換結果をコピー</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <label for="output-text" class="form-label" style="margin-bottom: 8px;">
+              <span>変換結果（そのままコピーして投稿可能）</span>
+              <span class="char-counter" id="output-counter"><strong>0</strong> 文字（改行除く） / 0 行</span>
+            </label>
+            <textarea
+              id="output-text"
+              class="textarea textarea--tall"
+              placeholder="ここに変換結果が表示されます。"
+              readonly
+              spellcheck="false"
+            ></textarea>
+          </div>
+        </div>
+      </section>
+
+      <!-- 変換ルール早見表 -->
+      <section class="panel mt-20" aria-labelledby="rule-heading">
+        <div class="panel-header">
+          <h2 id="rule-heading" class="panel-title">対応している記法・変換ルール早見表</h2>
+        </div>
+        <div class="panel-body">
+          <div class="rule-table-wrap">
+            <table class="rule-table">
+              <thead>
+                <tr>
+                  <th>表現</th>
+                  <th>カクヨム</th>
+                  <th>小説家になろう</th>
+                  <th>ノベルアップ＋</th>
+                  <th>アルファポリス（読込対応）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>基本ルビ</strong></td>
+                  <td><code>｜漢字《かんじ》</code> / <code>|漢字《かんじ》</code></td>
+                  <td><code>｜漢字《かんじ》</code> / <code>｜漢字（かんじ）</code></td>
+                  <td><code>｜漢字《かんじ》</code></td>
+                  <td><code>#漢字__かんじ__#</code></td>
+                </tr>
+                <tr>
+                  <td><strong>縦棒なしルビ</strong></td>
+                  <td><code>漢字《かんじ》</code> → 自動補完可</td>
+                  <td><code>漢字《かんじ》</code> → 自動補完可</td>
+                  <td><code>漢字《かんじ》</code> → 自動補完可</td>
+                  <td>—</td>
+                </tr>
+                <tr>
+                  <td><strong>傍点（圏点）</strong></td>
+                  <td><code>《《強調》》</code></td>
+                  <td><code>｜強《・》｜調《・》</code></td>
+                  <td><code>｜強調《・・》</code></td>
+                  <td><code>#強調__・・__#</code> 等</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="form-hint mt-12">
+            ※ 傍点中の空白文字（半角・全角スペース）には、なろう形式変換時に不要なルビが付かないよう自動でスキップします。
+          </p>
+        </div>
+      </section>
+
+      <!-- 広告枠（メインエリア下部：300x250） -->
+      <section class="ad-band ad-band--bottom" aria-label="おすすめ作品・広告エリア">
+        <div class="aw-ad" data-size="300x250"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ========== 共通フッター ========== -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-meta">
+        <p class="footer-creator">
+          制作：<strong>匿名の作家さん（Anonymous Writer）</strong>
+        </p>
+        <p class="footer-official">
+          公式サイト：
+          <a href="https://aw-anonymous-writer.github.io/index.html" target="_blank" rel="noopener noreferrer">
+            『物語の帰り道』
+          </a>
+        </p>
+      </div>
+      <p class="footer-disclaimer">
+        ※当サイトは個人のWeb小説作家が制作した非公式の便利ツール集です。各小説投稿サイト運営会社様とは一切関係ありません。
+      </p>
+      <p class="footer-copy">&copy; Anonymous Writer's Lab (AWL)</p>
+    </div>
+  </footer>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- ツール専用スクリプト & 自作広告配信スクリプト -->
+  <script src="../js/convert.js" defer></script>
+  <script src="https://aw-anonymous-writer.github.io/ad/ad-loader.js" defer></script>
+</body>
+</html>
